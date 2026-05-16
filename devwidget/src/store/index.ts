@@ -5,8 +5,12 @@ export interface LeetCodeStats {
   solved: number;
   total: number;
   easy: number;
+  easyTotal: number;
   medium: number;
+  mediumTotal: number;
   hard: number;
+  hardTotal: number;
+  todaySolved: number;
   streak: number;
   lastSolved: string | null;
 }
@@ -38,6 +42,13 @@ export interface AppSettings {
   theme: "dark" | "darker";
   accentColor: "green" | "blue" | "purple" | "orange";
   compactMode: boolean;
+  widgetPosition: "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
+}
+
+export interface LoadStatus {
+  status: "idle" | "loading" | "success" | "error";
+  error: string | null;
+  lastUpdated: string | null;
 }
 
 interface AppStore {
@@ -45,6 +56,8 @@ interface AppStore {
   activeTab: "dashboard" | "timer" | "streak" | "settings";
   leetcode: LeetCodeStats;
   github: GitHubStats;
+  leetcodeStatus: LoadStatus;
+  githubStatus: LoadStatus;
   pomodoro: PomodoroState;
   settings: AppSettings;
   dailyGoal: number;
@@ -55,16 +68,55 @@ interface AppStore {
   setActiveTab: (tab: AppStore["activeTab"]) => void;
   updateLeetCode: (data: Partial<LeetCodeStats>) => void;
   updateGitHub: (data: Partial<GitHubStats>) => void;
+  updateLeetCodeStatus: (data: Partial<LoadStatus>) => void;
+  updateGitHubStatus: (data: Partial<LoadStatus>) => void;
   updatePomodoro: (data: Partial<PomodoroState>) => void;
   updateSettings: (data: Partial<AppSettings>) => void;
+  syncCodingStreak: () => void;
   tickPomodoro: () => void;
   resetPomodoro: () => void;
   checkStreak: () => void;
 }
 
-const MOCK_CONTRIBUTIONS = Array.from({ length: 52 }, () =>
-  Math.floor(Math.random() * 8)
-);
+export const EMPTY_LEETCODE_STATS: LeetCodeStats = {
+  solved: 0,
+  total: 0,
+  easy: 0,
+  easyTotal: 0,
+  medium: 0,
+  mediumTotal: 0,
+  hard: 0,
+  hardTotal: 0,
+  todaySolved: 0,
+  streak: 0,
+  lastSolved: null,
+};
+
+export const EMPTY_GITHUB_STATS: GitHubStats = {
+  username: "",
+  todayCommits: 0,
+  weekCommits: 0,
+  monthCommits: 0,
+  streak: 0,
+  lastCommit: null,
+  contributions: Array.from({ length: 52 }, () => 0),
+};
+
+const DEFAULT_STATUS: LoadStatus = {
+  status: "idle",
+  error: null,
+  lastUpdated: null,
+};
+
+const DEFAULT_SETTINGS: AppSettings = {
+  githubUsername: "",
+  leetcodeUsername: "",
+  alwaysOnTop: true,
+  theme: "darker",
+  accentColor: "green",
+  compactMode: false,
+  widgetPosition: "topRight",
+};
 
 export const useStore = create<AppStore>()(
   persist(
@@ -72,28 +124,13 @@ export const useStore = create<AppStore>()(
       isExpanded: true,
       activeTab: "dashboard",
       dailyGoal: 5,
-      codingStreak: 12,
-      lastActiveDate: new Date().toDateString(),
+      codingStreak: 0,
+      lastActiveDate: null,
 
-      leetcode: {
-        solved: 347,
-        total: 2800,
-        easy: 142,
-        medium: 178,
-        hard: 27,
-        streak: 12,
-        lastSolved: new Date().toISOString(),
-      },
-
-      github: {
-        username: "devuser",
-        todayCommits: 7,
-        weekCommits: 34,
-        monthCommits: 127,
-        streak: 18,
-        lastCommit: new Date().toISOString(),
-        contributions: MOCK_CONTRIBUTIONS,
-      },
+      leetcode: EMPTY_LEETCODE_STATS,
+      github: EMPTY_GITHUB_STATS,
+      leetcodeStatus: DEFAULT_STATUS,
+      githubStatus: DEFAULT_STATUS,
 
       pomodoro: {
         mode: "work",
@@ -105,14 +142,7 @@ export const useStore = create<AppStore>()(
         longBreakDuration: 15,
       },
 
-      settings: {
-        githubUsername: "devuser",
-        leetcodeUsername: "devuser",
-        alwaysOnTop: true,
-        theme: "darker",
-        accentColor: "green",
-        compactMode: false,
-      },
+      settings: DEFAULT_SETTINGS,
 
       setExpanded: (v) => set({ isExpanded: v }),
       setActiveTab: (tab) => set({ activeTab: tab }),
@@ -120,10 +150,18 @@ export const useStore = create<AppStore>()(
         set((s) => ({ leetcode: { ...s.leetcode, ...data } })),
       updateGitHub: (data) =>
         set((s) => ({ github: { ...s.github, ...data } })),
+      updateLeetCodeStatus: (data) =>
+        set((s) => ({ leetcodeStatus: { ...s.leetcodeStatus, ...data } })),
+      updateGitHubStatus: (data) =>
+        set((s) => ({ githubStatus: { ...s.githubStatus, ...data } })),
       updatePomodoro: (data) =>
         set((s) => ({ pomodoro: { ...s.pomodoro, ...data } })),
       updateSettings: (data) =>
         set((s) => ({ settings: { ...s.settings, ...data } })),
+      syncCodingStreak: () =>
+        set((s) => ({
+          codingStreak: Math.max(s.leetcode.streak, s.github.streak),
+        })),
 
       tickPomodoro: () => {
         const { pomodoro } = get();
@@ -201,6 +239,19 @@ export const useStore = create<AppStore>()(
         lastActiveDate: s.lastActiveDate,
         dailyGoal: s.dailyGoal,
       }),
+      merge: (persisted, current) => {
+        const stored = persisted as Partial<AppStore>;
+        return {
+          ...current,
+          ...stored,
+          leetcode: { ...current.leetcode, ...stored.leetcode },
+          github: { ...current.github, ...stored.github },
+          pomodoro: { ...current.pomodoro, ...stored.pomodoro, isRunning: false },
+          settings: { ...current.settings, ...stored.settings },
+          leetcodeStatus: current.leetcodeStatus,
+          githubStatus: current.githubStatus,
+        };
+      },
     }
   )
 );

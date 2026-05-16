@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion";
-import { X, User, Github, Clock, Monitor, Palette } from "lucide-react";
+import { X, User, Clock, Monitor, Palette, Move } from "lucide-react";
 import { useStore } from "../store";
 
 interface Props {
@@ -49,7 +49,7 @@ function NumericInput({ value, onChange, min, max }: {
       <button
         onClick={() => onChange(Math.max(min, value - 1))}
         className="w-5 h-5 rounded glass-inner text-white/50 hover:text-white/80 text-xs flex items-center justify-center"
-      >−</button>
+      >-</button>
       <span className="text-xs font-mono text-white/80 w-8 text-center">{value}m</span>
       <button
         onClick={() => onChange(Math.min(max, value + 1))}
@@ -59,8 +59,16 @@ function NumericInput({ value, onChange, min, max }: {
   );
 }
 
+const POSITION_OPTIONS = [
+  { key: "topLeft", label: "TL" },
+  { key: "topRight", label: "TR" },
+  { key: "bottomLeft", label: "BL" },
+  { key: "bottomRight", label: "BR" },
+] as const;
+
 export function SettingsModal({ open, onClose }: Props) {
   const { settings, pomodoro, updateSettings, updatePomodoro } = useStore();
+  const widgetPosition = settings.widgetPosition ?? "topRight";
 
   return (
     <AnimatePresence>
@@ -143,6 +151,26 @@ export function SettingsModal({ open, onClose }: Props) {
                 <Monitor size={11} className="text-white/40" />
                 <span className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Display</span>
               </div>
+              <SettingRow label="Position">
+                <div className="flex items-center gap-1">
+                  <Move size={11} className="text-white/30" />
+                  <div className="grid grid-cols-2 gap-1">
+                    {POSITION_OPTIONS.map(({ key, label }) => (
+                      <button
+                        key={key}
+                        onClick={() => updateSettings({ widgetPosition: key })}
+                        className={`w-7 h-5 rounded text-[9px] font-mono transition-all ${
+                          widgetPosition === key
+                            ? "bg-neon-green/40 text-white"
+                            : "glass-inner text-white/35 hover:text-white/70"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </SettingRow>
               <SettingRow label="Always on Top">
                 <button
                   onClick={() => updateSettings({ alwaysOnTop: !settings.alwaysOnTop })}
@@ -173,7 +201,7 @@ export function SettingsModal({ open, onClose }: Props) {
 
             {/* Version */}
             <div className="text-center pt-1">
-              <span className="text-[9px] font-mono text-white/15">DevWidget v0.1.0 · Built with Tauri + React</span>
+              <span className="text-[9px] font-mono text-white/15">DevWidget v0.1.0 - Built with Tauri + React</span>
             </div>
           </motion.div>
         </motion.div>

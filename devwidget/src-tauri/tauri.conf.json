@@ -14,6 +14,15 @@
     "allowlist": {
       "all": false,
       "shell": { "all": false, "open": true },
+      "http": {
+        "all": false,
+        "request": true,
+        "scope": [
+          "https://api.github.com/*",
+          "https://leetcode.com/*",
+          "https://leetcode-stats-api.herokuapp.com/*"
+        ]
+      },
       "window": {
         "all": true,
         "close": true,

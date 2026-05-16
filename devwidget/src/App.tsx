@@ -11,8 +11,10 @@ import {
   Circle,
 } from "lucide-react";
 import { useStore } from "./store";
+import { EMPTY_GITHUB_STATS, EMPTY_LEETCODE_STATS } from "./store";
 import { Dashboard } from "./components/Dashboard";
 import { SettingsModal } from "./components/SettingsModal";
+import { fetchGitHubStats, fetchLeetCodeStats } from "./services/activity";
 
 // Tauri API - gracefully degrade in browser
 let tauriWindow: {
@@ -20,15 +22,26 @@ let tauriWindow: {
     setAlwaysOnTop: (v: boolean) => Promise<void>;
     minimize: () => Promise<void>;
     close: () => Promise<void>;
+    outerSize: () => Promise<{ width: number; height: number }>;
+    setPosition: (position: unknown) => Promise<void>;
   };
+  currentMonitor?: () => Promise<{
+    position: { x: number; y: number };
+    size: { width: number; height: number };
+  } | null>;
+  PhysicalPosition?: new (x: number, y: number) => unknown;
 } = {};
 
 async function loadTauri() {
   try {
-    const { appWindow } = await import("@tauri-apps/api/window");
+    const { appWindow, currentMonitor, PhysicalPosition } = await import("@tauri-apps/api/window");
     tauriWindow.appWindow = appWindow as typeof tauriWindow.appWindow;
+    tauriWindow.currentMonitor = currentMonitor;
+    tauriWindow.PhysicalPosition = PhysicalPosition;
+    return true;
   } catch {
     // running in browser, tauri not available
+    return false;
   }
 }
 
@@ -45,18 +58,147 @@ const ACCENT_MAP = {
   orange: "#ff9f0a",
 };
 
+type WidgetPosition = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
+
+async function placeWindow(position: WidgetPosition) {
+  const appWindow = tauriWindow.appWindow;
+  const currentMonitor = tauriWindow.currentMonitor;
+  const PhysicalPosition = tauriWindow.PhysicalPosition;
+
+  if (!appWindow || !currentMonitor || !PhysicalPosition) return;
+
+  const monitor = await currentMonitor();
+  if (!monitor) return;
+
+  const size = await appWindow.outerSize();
+  const margin = 16;
+  const left = monitor.position.x + margin;
+  const top = monitor.position.y + margin;
+  const right = monitor.position.x + monitor.size.width - size.width - margin;
+  const bottom = monitor.position.y + monitor.size.height - size.height - margin;
+
+  const x = position.endsWith("Right") ? right : left;
+  const y = position.startsWith("bottom") ? bottom : top;
+  await appWindow.setPosition(new PhysicalPosition(Math.max(left, x), Math.max(top, y)));
+}
+
 export default function App() {
-  const { activeTab, setActiveTab, isExpanded, setExpanded, settings, pomodoro } = useStore();
+  const {
+    activeTab,
+    setActiveTab,
+    isExpanded,
+    setExpanded,
+    settings,
+    pomodoro,
+    updateGitHub,
+    updateLeetCode,
+    updateGitHubStatus,
+    updateLeetCodeStatus,
+    syncCodingStreak,
+  } = useStore();
   const [showSettings, setShowSettings] = useState(false);
+  const [tauriReady, setTauriReady] = useState(false);
   const accent = ACCENT_MAP[settings.accentColor];
 
   useEffect(() => {
-    loadTauri();
+    loadTauri().then(setTauriReady);
   }, []);
 
   useEffect(() => {
     tauriWindow.appWindow?.setAlwaysOnTop(settings.alwaysOnTop);
   }, [settings.alwaysOnTop]);
+
+  useEffect(() => {
+    if (!tauriReady) return;
+    placeWindow((settings.widgetPosition ?? "topRight") as WidgetPosition);
+  }, [settings.widgetPosition, tauriReady]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function refreshGitHub() {
+      const username = settings.githubUsername.trim();
+      if (!username) {
+        updateGitHub(EMPTY_GITHUB_STATS);
+        updateGitHubStatus({ status: "idle", error: null, lastUpdated: null });
+        syncCodingStreak();
+        return;
+      }
+
+      updateGitHubStatus({ status: "loading", error: null });
+      try {
+        const data = await fetchGitHubStats(username);
+        if (cancelled) return;
+        updateGitHub(data);
+        updateGitHubStatus({
+          status: "success",
+          error: null,
+          lastUpdated: new Date().toISOString(),
+        });
+        syncCodingStreak();
+      } catch (error) {
+        if (cancelled) return;
+        updateGitHub({ ...EMPTY_GITHUB_STATS, username });
+        updateGitHubStatus({
+          status: "error",
+          error: error instanceof Error ? error.message : "GitHub sync failed",
+        });
+        syncCodingStreak();
+      }
+    }
+
+    async function refreshLeetCode() {
+      const username = settings.leetcodeUsername.trim();
+      if (!username) {
+        updateLeetCode(EMPTY_LEETCODE_STATS);
+        updateLeetCodeStatus({ status: "idle", error: null, lastUpdated: null });
+        syncCodingStreak();
+        return;
+      }
+
+      updateLeetCodeStatus({ status: "loading", error: null });
+      try {
+        const data = await fetchLeetCodeStats(username);
+        if (cancelled) return;
+        updateLeetCode(data);
+        updateLeetCodeStatus({
+          status: "success",
+          error: null,
+          lastUpdated: new Date().toISOString(),
+        });
+        syncCodingStreak();
+      } catch (error) {
+        if (cancelled) return;
+        updateLeetCode(EMPTY_LEETCODE_STATS);
+        updateLeetCodeStatus({
+          status: "error",
+          error: error instanceof Error ? error.message : "LeetCode sync failed",
+        });
+        syncCodingStreak();
+      }
+    }
+
+    const refreshAll = () => {
+      void refreshGitHub();
+      void refreshLeetCode();
+    };
+
+    refreshAll();
+    const id = window.setInterval(refreshAll, 10 * 60 * 1000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [
+    settings.githubUsername,
+    settings.leetcodeUsername,
+    updateGitHub,
+    updateLeetCode,
+    updateGitHubStatus,
+    updateLeetCodeStatus,
+    syncCodingStreak,
+  ]);
 
   const handleMinimize = () => tauriWindow.appWindow?.minimize();
 

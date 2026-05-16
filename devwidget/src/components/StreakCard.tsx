@@ -72,7 +72,7 @@ export function StreakCard() {
       {/* Stats */}
       <div className="grid grid-cols-3 gap-1.5">
         {[
-          { icon: Flame, label: "Best", value: `${Math.max(codingStreak, 18)}d`, color: "text-neon-orange", bg: "bg-neon-orange/8" },
+          { icon: Flame, label: "Best", value: `${codingStreak}d`, color: "text-neon-orange", bg: "bg-neon-orange/8" },
           { icon: Target, label: "Goal", value: `${dailyGoal}/day`, color: "text-neon-blue", bg: "bg-neon-blue/8" },
           { icon: Award, label: "Level", value: codingStreak >= 30 ? "Pro" : codingStreak >= 14 ? "Mid" : "Jr", color: "text-neon-purple", bg: "bg-neon-purple/8" },
         ].map(({ icon: Icon, label, value, color, bg }) => (
@@ -92,7 +92,7 @@ export function StreakCard() {
         </div>
         <div className="flex gap-2 text-xs font-mono">
           <span className="text-neon-orange">LC <span className="font-semibold">{leetcode.streak}d</span></span>
-          <span className="text-white/20">·</span>
+          <span className="text-white/20">-</span>
           <span className="text-neon-green">GH <span className="font-semibold">{github.streak}d</span></span>
         </div>
       </div>

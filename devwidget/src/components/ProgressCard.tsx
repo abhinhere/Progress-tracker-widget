@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Code2, GitBranch, TrendingUp, Zap } from "lucide-react";
+import { AlertCircle, Code2, GitBranch, Loader2, TrendingUp, Zap } from "lucide-react";
 import { useStore } from "../store";
 
 function AnimatedBar({
@@ -13,7 +13,7 @@ function AnimatedBar({
   color: string;
   delay?: number;
 }) {
-  const pct = Math.min((value / max) * 100, 100);
+  const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0;
   return (
     <div className="h-1 w-full rounded-full bg-white/5 overflow-hidden">
       <motion.div
@@ -27,9 +27,43 @@ function AnimatedBar({
   );
 }
 
+function SyncBadge({
+  status,
+  idleLabel = "setup",
+  successLabel,
+}: {
+  status: "idle" | "loading" | "success" | "error";
+  idleLabel?: string;
+  successLabel: string;
+}) {
+  if (status === "loading") {
+    return (
+      <span className="flex items-center gap-1 text-xs font-mono text-white/35">
+        <Loader2 size={10} className="animate-spin" />
+        sync
+      </span>
+    );
+  }
+
+  if (status === "error") {
+    return (
+      <span className="flex items-center gap-1 text-xs font-mono text-red-300/80">
+        <AlertCircle size={10} />
+        error
+      </span>
+    );
+  }
+
+  return (
+    <span className={`text-xs font-mono ${status === "success" ? "text-white/35" : "text-white/25"}`}>
+      {status === "success" ? successLabel : idleLabel}
+    </span>
+  );
+}
+
 export function LeetCodeCard() {
-  const { leetcode } = useStore();
-  const totalPct = Math.round((leetcode.solved / leetcode.total) * 100);
+  const { leetcode, leetcodeStatus, settings } = useStore();
+  const totalPct = leetcode.total > 0 ? Math.round((leetcode.solved / leetcode.total) * 100) : 0;
 
   return (
     <motion.div
@@ -45,7 +79,11 @@ export function LeetCodeCard() {
           </div>
           <span className="text-xs font-mono font-medium text-white/70 uppercase tracking-wider">LeetCode</span>
         </div>
-        <span className="text-xs font-mono text-white/30">{totalPct}%</span>
+        <SyncBadge
+          status={leetcodeStatus.status}
+          successLabel={`${totalPct}%`}
+          idleLabel={settings.leetcodeUsername ? "waiting" : "setup"}
+        />
       </div>
 
       {/* Circular progress */}
@@ -77,25 +115,30 @@ export function LeetCodeCard() {
             <span className="text-xs text-green-400/80 font-mono">Easy</span>
             <span className="text-xs font-mono text-white/50">{leetcode.easy}</span>
           </div>
-          <AnimatedBar value={leetcode.easy} max={900} color="#34d399" delay={0.2} />
+          <AnimatedBar value={leetcode.easy} max={leetcode.easyTotal || leetcode.easy || 1} color="#34d399" delay={0.2} />
           <div className="flex justify-between items-center">
             <span className="text-xs text-yellow-400/80 font-mono">Med</span>
             <span className="text-xs font-mono text-white/50">{leetcode.medium}</span>
           </div>
-          <AnimatedBar value={leetcode.medium} max={1200} color="#fbbf24" delay={0.3} />
+          <AnimatedBar value={leetcode.medium} max={leetcode.mediumTotal || leetcode.medium || 1} color="#fbbf24" delay={0.3} />
           <div className="flex justify-between items-center">
             <span className="text-xs text-red-400/80 font-mono">Hard</span>
             <span className="text-xs font-mono text-white/50">{leetcode.hard}</span>
           </div>
-          <AnimatedBar value={leetcode.hard} max={700} color="#f87171" delay={0.4} />
+          <AnimatedBar value={leetcode.hard} max={leetcode.hardTotal || leetcode.hard || 1} color="#f87171" delay={0.4} />
         </div>
       </div>
+      {leetcodeStatus.status === "error" && (
+        <div className="text-[10px] font-mono text-red-200/50 truncate" title={leetcodeStatus.error ?? undefined}>
+          {leetcodeStatus.error}
+        </div>
+      )}
     </motion.div>
   );
 }
 
 export function GitHubCard() {
-  const { github } = useStore();
+  const { github, githubStatus, settings } = useStore();
 
   const maxVal = Math.max(...github.contributions, 1);
   const recent = github.contributions.slice(-35);
@@ -154,15 +197,24 @@ export function GitHubCard() {
         </div>
         <div className="flex justify-between mt-1">
           <span className="text-[9px] font-mono text-white/20">5w ago</span>
-          <span className="text-[9px] font-mono text-white/20">today</span>
+          <SyncBadge
+            status={githubStatus.status}
+            successLabel={github.username || "today"}
+            idleLabel={settings.githubUsername ? "waiting" : "setup"}
+          />
         </div>
       </div>
+      {githubStatus.status === "error" && (
+        <div className="text-[10px] font-mono text-red-200/50 truncate" title={githubStatus.error ?? undefined}>
+          {githubStatus.error}
+        </div>
+      )}
     </motion.div>
   );
 }
 
 export function ProgressSummaryCard() {
-  const { leetcode, github } = useStore();
+  const { github, leetcode, dailyGoal } = useStore();
 
   return (
     <motion.div
@@ -179,9 +231,9 @@ export function ProgressSummaryCard() {
         <div className="space-y-1">
           <div className="flex justify-between">
             <span className="text-[10px] font-mono text-white/40">LC Today</span>
-            <span className="text-[10px] font-mono text-neon-orange">+2</span>
+            <span className="text-[10px] font-mono text-neon-orange">{leetcode.todaySolved}</span>
           </div>
-          <AnimatedBar value={2} max={5} color="#ff9f0a" delay={0.5} />
+          <AnimatedBar value={leetcode.todaySolved} max={dailyGoal} color="#ff9f0a" delay={0.5} />
         </div>
         <div className="space-y-1">
           <div className="flex justify-between">
